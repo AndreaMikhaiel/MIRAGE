@@ -13,13 +13,13 @@ if __name__ == '__main__':
         default='kitti_dataset.yaml'
     )
     parser.add_argument(
-        '--data_path', type=str, required=True,
+        '--data_path', type=str,
         default='kitti'
     )
     parser.add_argument('--workers', type=int, default=4)
     args = parser.parse_args()
 
-    cfg_file = str(Path(__file__).resolve().parent / 'cfgs' / 'dataset_configs' / args.cfg_file)
+    cfg_file = str(Path(__file__).resolve().parent.parent / 'cfgs' / 'dataset_configs' / args.cfg_file)
     data_path = 'data/' + args.data_path
     dataset_cfg = EasyDict(yaml.safe_load(open(cfg_file)))
     data_path = Path(data_path).resolve()

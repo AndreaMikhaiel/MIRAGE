@@ -4,7 +4,9 @@ from pathlib import Path
 import yaml
 from easydict import EasyDict
 
+from pcdet.datasets.kitti import kitti_dataset as kitti_dataset_module
 from pcdet.datasets.kitti.kitti_dataset import create_kitti_infos
+kitti_dataset_module.Path = Path
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()

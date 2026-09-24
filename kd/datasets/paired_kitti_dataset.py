@@ -9,6 +9,9 @@ from pathlib import Path
 import numpy as np
 
 from pcdet.datasets.kitti.kitti_dataset import KittiDataset
+from pcdet.datasets.processor.data_processor import DataProcessor
+from pcdet.datasets.processor.point_feature_encoder import PointFeatureEncoder
+
 from .paired_augmentor import PairedDataAugmentor
 from .density import bev_point_count
 
@@ -64,6 +67,8 @@ class PairedKittiDataset(KittiDataset):
         density_cfg = dataset_cfg.get('DENSITY_MAP', None)
         self.density_map_enabled = bool(density_cfg and density_cfg.get('ENABLED', False))
 
+        self._build_teacher_pipeline(dataset_cfg)
+
         if self.training and self.data_augmentor is not None:
             self.data_augmentor = PairedDataAugmentor(
                 root_path=self.root_path,
@@ -71,6 +76,50 @@ class PairedKittiDataset(KittiDataset):
                 class_names=class_names,
                 logger=logger,
             )
+
+    def _build_teacher_pipeline(self, dataset_cfg):
+        """
+        Optional per-branch point features.
+        The teacher may need a different feature set from the student: with a
+        densified cloud the synthetic points carry no real intensity, so a
+        teacher trained on geometry alone (x, y, z) avoids learning from a
+        placeholder value, while the student still uses the real intensity it
+        has.
+        """
+        tea_encoding = dataset_cfg.get('POINT_FEATURE_ENCODING_TEA', None)
+ 
+        if tea_encoding is None:
+            self.point_feature_encoder_tea = self.point_feature_encoder
+            self.data_processor_tea = self.data_processor
+            self.num_point_features_tea = self.point_feature_encoder.num_point_features
+            return
+ 
+        self.point_feature_encoder_tea = PointFeatureEncoder(
+            tea_encoding, point_cloud_range=self.point_cloud_range
+        )
+        self.num_point_features_tea = self.point_feature_encoder_tea.num_point_features
+ 
+        # Same voxel configuration, different column count: the grid geometry
+        # is identical, so the two branches stay comparable cell for cell.
+        self.data_processor_tea = DataProcessor(
+            dataset_cfg.DATA_PROCESSOR, point_cloud_range=self.point_cloud_range,
+            training=self.training, num_point_features=self.num_point_features_tea
+        )
+ 
+        assert (self.data_processor_tea.grid_size == self.grid_size).all(), (
+            'the teacher branch resolved a different BEV grid; the two must share '
+            'VOXEL_SIZE and POINT_CLOUD_RANGE'
+        )
+ 
+        if self.logger is not None:
+            self.logger.info(
+                f'Per-branch point features: student '
+                f'{self.point_feature_encoder.num_point_features} '
+                f'{list(self.point_feature_encoder.used_feature_list)}, teacher '
+                f'{self.num_point_features_tea} '
+                f'{list(self.point_feature_encoder_tea.used_feature_list)}'
+            )
+
 
     def _set_tea_split_path(self):
         self.root_split_path_tea = self.root_path_tea / (

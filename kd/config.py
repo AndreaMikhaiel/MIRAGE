@@ -18,6 +18,7 @@ def process_kd_config():
         cfg.MODEL.KD_LOSS = copy.deepcopy(cfg.KD_LOSS)
 
     _warn_on_architecture_mismatch()
+    _report_per_branch_features()
 
 
 def _validate():
@@ -46,6 +47,29 @@ def _validate():
             "no dense cloud to read."
         )
 
+def _report_per_branch_features():
+    """
+    Per-branch point features are legitimate but they make teacher and student
+    differ in the VFE's first layer, so the difference is stated.
+    """
+    tea = cfg.DATA_CONFIG.get('POINT_FEATURE_ENCODING_TEA', None)
+    if tea is None:
+        return
+ 
+    stu_feats = list(cfg.DATA_CONFIG.POINT_FEATURE_ENCODING.used_feature_list)
+    tea_feats = list(tea.used_feature_list)
+    if stu_feats == tea_feats:
+        return
+ 
+    extra = 6 if cfg.MODEL.VFE.get('USE_ABSLOTE_XYZ', True) else 3
+    extra += 1 if cfg.MODEL.VFE.get('WITH_DISTANCE', False) else 0
+ 
+    print(
+        f"[MIRAGE] per-branch point features:\n"
+        f"  student {stu_feats} -> vfe in {len(stu_feats) + extra}\n"
+        f"  teacher {tea_feats} -> vfe in {len(tea_feats) + extra}\n"
+        f"  Only the VFE's first layer differs."
+    )
 
 def _warn_on_architecture_mismatch():
     """

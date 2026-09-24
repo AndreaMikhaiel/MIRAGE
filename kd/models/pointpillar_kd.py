@@ -24,6 +24,23 @@ class PointPillarKD(PointPillar):
         self.is_teacher = bool(model_cfg.get('IS_TEACHER', False))
         self.kd_head = None          # set from outside once a KD loss exists
 
+    def build_networks(self):
+        """
+        Builds the teacher against ITS OWN point-feature count when the
+        dataset defines one.
+        """
+        tea_encoder = getattr(self.dataset, 'point_feature_encoder_tea', None)
+        student_encoder = self.dataset.point_feature_encoder
+ 
+        if not self.is_teacher or tea_encoder is None or tea_encoder is student_encoder:
+            return super().build_networks()
+ 
+        self.dataset.point_feature_encoder = tea_encoder
+        try:
+            return super().build_networks()
+        finally:
+            self.dataset.point_feature_encoder = student_encoder
+
     def forward(self, batch_dict):
         for cur_module in self.module_list:
             batch_dict = cur_module(batch_dict)

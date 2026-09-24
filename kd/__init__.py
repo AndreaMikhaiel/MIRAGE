@@ -6,7 +6,12 @@
 # extended.
 
 from pcdet.datasets import __all__ as dataset_registry
+from pcdet.models import detectors
+
 from .datasets.paired_kitti_dataset import PairedKittiDataset
+from .models.pointpillar_kd import PointPillarKD
 
 dataset_registry['PairedKittiDataset'] = PairedKittiDataset
-__all__ = ['PairedKittiDataset']
+detectors.__all__['PointPillarKD'] = PointPillarKD
+
+__all__ = ['PairedKittiDataset', 'PointPillarKD']

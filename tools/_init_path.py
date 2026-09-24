@@ -1,6 +1,5 @@
-# This file is adapted from OpenPCDet
-# https://github.com/open-mmlab/OpenPCDet
-# Licensed under the Apache License, Version 2.0.
-
+import os
 import sys
-sys.path.insert(0, '../')
+
+# Absolute, so the scripts run from any working directory.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

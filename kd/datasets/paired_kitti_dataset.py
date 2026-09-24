@@ -150,10 +150,15 @@ class PairedKittiDataset(KittiDataset):
         Reuses the parent's collation by renaming the teacher keys to the
         canonical ones, collating a second time, and renaming back.
         """
-        has_teacher = 'voxels_tea' in batch_list[0]
-
-        ret = KittiDataset.collate_batch(batch_list, _unused)
-        if not has_teacher:
+        tea_keys = [k + '_tea' for k in TEACHER_KEYS]
+ 
+        student_list = [
+            {k: v for k, v in sample.items() if k not in tea_keys}
+            for sample in batch_list
+        ]
+        ret = KittiDataset.collate_batch(student_list, _unused)
+ 
+        if not any(k in batch_list[0] for k in tea_keys):
             return ret
 
         tea_list = []

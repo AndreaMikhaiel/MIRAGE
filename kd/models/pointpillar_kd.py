@@ -20,9 +20,14 @@ class PointPillarKD(PointPillar):
     """
 
     def __init__(self, model_cfg, num_class, dataset):
-        super().__init__(model_cfg=model_cfg, num_class=num_class, dataset=dataset)
         self.is_teacher = bool(model_cfg.get('IS_TEACHER', False))
-        self.kd_head = None          # set from outside once a KD loss exists
+        super().__init__(model_cfg=model_cfg, num_class=num_class, dataset=dataset)
+ 
+        self.kd_head = None
+        kd_loss_cfg = model_cfg.get('KD_LOSS', None)
+        if (not self.is_teacher) and kd_loss_cfg and kd_loss_cfg.get('ENABLED', False):
+            from kd.losses import FeatureKDHead
+            self.kd_head = FeatureKDHead(model_cfg, dataset)
 
     def build_networks(self):
         """

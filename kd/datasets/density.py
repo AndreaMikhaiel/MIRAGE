@@ -2,6 +2,9 @@
 # Author: Andrea Mikhaiel, 2026.
 
 import numpy as np
+import torch
+
+WEIGHT_MODES = ('uniform', 'log', 'linear', 'bounded')
 
 
 def bev_point_count(points, point_cloud_range, voxel_size, grid_size):
@@ -43,3 +46,41 @@ def pool_count_map(count_map, stride):
 def density_ratio(count_stu, count_tea, eps=1.0):
     """Per-cell density ratio, teacher over student."""
     return (count_tea + eps) / (count_stu + eps)
+
+ 
+def density_weight(count_stu, count_tea, mode='log', eps=1.0, clamp=None):
+    """
+    Per-cell weight for a density-weighted KD loss.
+ 
+    modes:
+      uniform  1 everywhere; the ablation baseline, ignores the counts
+      log      log(r); the default. Zero on background, and it compresses a
+               tail that reaches r ~ 460, which linear weighting would let
+               dominate the whole loss from a handful of cells
+      linear   r - 1; zero on background, heavy-tailed
+      bounded  (r - 1) / (r + 1); zero on background, saturates at 1
+ 
+    """
+ 
+    if mode == 'uniform':
+        return torch.ones_like(count_stu)
+ 
+    if mode not in WEIGHT_MODES:
+        raise ValueError(f"unknown weight mode '{mode}', expected one of {WEIGHT_MODES}")
+ 
+    r = (count_tea + eps) / (count_stu + eps)
+ 
+    if mode == 'log':
+        w = torch.log(r)
+    elif mode == 'linear':
+        w = r - 1.0
+    else:  # bounded
+        w = (r - 1.0) / (r + 1.0)
+ 
+    # The teacher only ever adds points, so r >= 1 and w >= 0; clamp guards
+    # against a negative slipping through if that ever stops holding.
+    w = w.clamp(min=0.0)
+    if clamp is not None:
+        w = w.clamp(max=clamp)
+    return w
+ 

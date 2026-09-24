@@ -159,8 +159,8 @@ class PairedKittiDataset(KittiDataset):
         tea_view = dict(data_dict)
         tea_view['points'] = data_dict.pop('points_tea')
 
-        tea_view = self.point_feature_encoder.forward(tea_view)
-        tea_view = self.data_processor.forward(tea_view)
+        tea_view = self.point_feature_encoder_tea.forward(tea_view)
+        tea_view = self.data_processor_tea.forward(tea_view)
 
         for key in TEACHER_KEYS:
             if key in tea_view:

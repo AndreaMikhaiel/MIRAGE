@@ -57,9 +57,15 @@ def _load_and_verify(model, ckpt_path, dist=False, logger=None):
     shared = disk_keys & model_keys
  
     if not shared:
-        raise RuntimeError(f"the teacher checkpoint shares no parameter name with the model.\n")
+        raise RuntimeError(
+            f"the teacher checkpoint shares no parameter name with the model.\n"
+            f"  checkpoint: {ckpt_path}\n"
+            f"  example checkpoint key: {sorted(disk_keys)[0] if disk_keys else '(none)'}\n"
+            f"  example model key     : {sorted(model_keys)[0] if model_keys else '(none)'}\n"
+            f"Check that MODEL_TEACHER describes the architecture this "
+            f"checkpoint was trained with."
+        )
  
-    # _load_state_dict requires the NAME to match AND the SHAPE to match
     mismatched = [
         (k, tuple(model_state[k].shape), tuple(disk_state[k].shape))
         for k in sorted(shared)
@@ -68,11 +74,12 @@ def _load_and_verify(model, ckpt_path, dist=False, logger=None):
     loadable = len(shared) - len(mismatched)
     coverage = loadable / max(len(model_keys), 1)
  
-    if coverage < 0.99:
+    if mismatched or coverage < 0.99:
         lines = [
-            f"the teacher checkpoint covers only {100 * coverage:.1f}% of the model "
-            f"({loadable}/{len(model_keys)} parameters). Training would run against "
-            f"a partly random teacher.",
+            f"the teacher checkpoint does not match the model: {loadable}/"
+            f"{len(model_keys)} parameters would load ({100 * coverage:.1f}%). "
+            f"The rest would stay randomly initialised, and load_params_from_file "
+            f"would not raise.",
             f"  checkpoint: {ckpt_path}",
         ]
         if mismatched:
@@ -96,3 +103,4 @@ def _load_and_verify(model, ckpt_path, dist=False, logger=None):
     if logger is not None:
         logger.info(f'Teacher weights loaded: {loadable}/{len(model_keys)} parameters '
                     f'(name and shape both matching)')
+ 

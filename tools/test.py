@@ -51,6 +51,8 @@ def parse_config():
     cfg.TAG = Path(args.cfg_file).stem
     cfg.EXP_GROUP_PATH = '/'.join(args.cfg_file.split('/')[1:-1])  # remove 'cfgs' and 'xxxx.yaml'
 
+    cfg.ROOT_DIR = Path(__file__).resolve().parent.parent
+
     np.random.seed(1024)
 
     if args.set_cfgs is not None:

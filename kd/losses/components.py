@@ -183,13 +183,7 @@ def error_cosine(feat_stu, feat_tea):
 
 @register_comparison('direct')
 def compare_direct(feat_stu, feat_tea, weight, batch_dict, cfg):
-    """
-    Cell-for-cell comparison, weighted and normalised.
-
-    Valid here because teacher and student share an architecture: the two
-    feature maps have the same shape and the same meaning per cell. This is
-    what makes SparseKD's interpolation and 1x1 channel projection unnecessary.
-    """
+    """Cell-for-cell comparison, weighted and normalised."""
     error_fn = ERROR_FNS[cfg.get('ERROR', 'MSELoss')]
     error = error_fn(feat_stu.float(), feat_tea.float())     # [B, H, W]
 
@@ -199,11 +193,3 @@ def compare_direct(feat_stu, feat_tea, weight, batch_dict, cfg):
         return error.sum() * 0.0          # keeps the graph, contributes nothing
 
     return (error * weight).sum() / total
-
-
-@register_comparison('dgcnn')
-def compare_dgcnn(feat_stu, feat_tea, weight, batch_dict, cfg):
-    raise NotImplementedError(
-        "comparison 'dgcnn' (PointDistiller's local aggregation) is not "
-        "implemented yet.\n"
-    )

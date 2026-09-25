@@ -26,21 +26,40 @@ class FeatureKDHead(nn.Module):
                     ERROR:                    # MSELoss | SmoothL1Loss | L1Loss | CosineLoss
                     COEF:                     # hyperparameter - kd loss weight
                     MARGIN:                   # region gt only
+                    DGCNN:                    # comparison dgcnn only, see dgcnn.py
 
     FEATURE_LOSS is a list, so several taps can run at once (PFE and BFE
     together). Each entry is one cell of the configuration space in the
     testing plan.
     """
 
-    def __init__(self, model_cfg, dataset):
+    def __init__(self, model_cfg, dataset, feature_channels=None):
         super().__init__()
         self.model_cfg = model_cfg
         self.point_cloud_range = dataset.point_cloud_range
-
+        self.feature_channels = dict(feature_channels or {})
+ 
         kd_loss_cfg = model_cfg.KD_LOSS
         self.entries = list(kd_loss_cfg.get('FEATURE_LOSS', []) or [])
         for entry in self.entries:
             self._validate(entry)
+ 
+        self.comparisons = nn.ModuleDict()
+        for i, entry in enumerate(self.entries):
+            factory = COMPARISONS[entry.COMPARISON]
+            if isinstance(factory, type) and issubclass(factory, nn.Module):
+                self.comparisons[str(i)] = factory(
+                    entry,
+                    in_channels=self._in_channels(entry),
+                    point_cloud_range=self.point_cloud_range,
+                )
+ 
+    def _in_channels(self, entry):
+        """Channel count of the tensor this entry compares, or None if unknown."""
+        explicit = (entry.get('DGCNN', None) or {}).get('IN_CHANNELS', None)
+        if explicit is not None:
+            return int(explicit)
+        return self.feature_channels.get(entry.FEATURE, None)
 
     @staticmethod
     def _validate(entry):
@@ -65,29 +84,29 @@ class FeatureKDHead(nn.Module):
 
     def get_kd_loss(self, batch_dict, tb_dict, disp_dict):
         total = None
-
-        for entry in self.entries:
-            loss = self._one_tap(batch_dict, entry)
+ 
+        for index, entry in enumerate(self.entries):
+            loss = self._one_tap(batch_dict, entry, index)
             coef = float(entry.get('COEF', 1.0))
             contribution = coef * loss
-
+ 
             label = entry.get('NAME', entry.FEATURE)
             tb_dict[f'kd_{label}'] = float(loss.detach())
             total = contribution if total is None else total + contribution
-
+ 
         if total is None:
             device = batch_dict['gt_boxes'].device
             total = torch.zeros((), device=device)
-
+ 
         tb_dict['kd_loss'] = float(total.detach())
         disp_dict['kd'] = '{:.3f}'.format(float(total.detach()))
         return total, tb_dict, disp_dict
-
-    def _one_tap(self, batch_dict, entry):
+ 
+    def _one_tap(self, batch_dict, entry, index=None):
         name = entry.FEATURE
         feat_stu = batch_dict.get(name, None)
         feat_tea = batch_dict.get(name + '_tea', None)
-
+ 
         if feat_stu is None:
             raise KeyError(
                 f"the student produced no '{name}'. Available BEV tensors: "
@@ -104,16 +123,32 @@ class FeatureKDHead(nn.Module):
                 f"{tuple(feat_tea.shape)}. MIRAGE assumes identical "
                 f"architectures, so no alignment step exists."
             )
-
+ 
         shape = tuple(feat_stu.shape[-2:])
-
+ 
         region = REGION_SELECTORS[entry.REGION](
             batch_dict, shape, entry, point_cloud_range=self.point_cloud_range
         )
         weight = self._density_weight(batch_dict, shape, entry.WEIGHT)
+ 
+        comparison = self.comparison_for(entry, index)
+        return comparison(feat_stu, feat_tea, region * weight, batch_dict, entry)
 
-        return COMPARISONS[entry.COMPARISON](
-            feat_stu, feat_tea, region * weight, batch_dict, entry
+    def comparison_for(self, entry, index=None):
+        if index is not None and str(index) in self.comparisons:
+            return self.comparisons[str(index)]
+ 
+        factory = COMPARISONS[entry.COMPARISON]
+        if not (isinstance(factory, type) and issubclass(factory, nn.Module)):
+            return factory
+ 
+        for module in self.comparisons.values():
+            if type(module) is factory:
+                return module
+        raise ValueError(
+            f"COMPARISON '{entry.COMPARISON}' carries parameters and is not among "
+            f"the configured FEATURE_LOSS entries, so there is no trained instance "
+            f"to probe with."
         )
 
     def _density_weight(self, batch_dict, shape, mode):

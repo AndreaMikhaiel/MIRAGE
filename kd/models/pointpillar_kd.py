@@ -27,7 +27,16 @@ class PointPillarKD(PointPillar):
         kd_loss_cfg = model_cfg.get('KD_LOSS', None)
         if (not self.is_teacher) and kd_loss_cfg and kd_loss_cfg.get('ENABLED', False):
             from kd.losses import FeatureKDHead
-            self.kd_head = FeatureKDHead(model_cfg, dataset)
+            self.kd_head = FeatureKDHead(model_cfg, dataset, self._feature_channels())
+
+    def _feature_channels(self):
+        channels = {}
+        for attr, key in (('map_to_bev_module', 'spatial_features'),
+                          ('backbone_2d', 'spatial_features_2d')):
+            module = getattr(self, attr, None)
+            if module is not None and hasattr(module, 'num_bev_features'):
+                channels[key] = module.num_bev_features
+        return channels
 
     def build_networks(self):
         """

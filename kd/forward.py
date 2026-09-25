@@ -45,6 +45,12 @@ def harvest_teacher_outputs(teacher_model, teacher_batch, batch, kd_cfg):
         # generate_predicted_boxes only runs under `not self.training`, so this needs TEACHER_MODE: eval.
         if 'batch_box_preds' not in teacher_batch:
             raise KeyError("TEACHER_BOXES is set but the teacher decoded no boxes. ")
+        pred_dicts, _ = teacher_model.post_processing(teacher_batch)
+        batch['decoded_pred_tea'] = [
+            {k: v.detach() for k, v in d.items() if torch.is_tensor(v)}
+            for d in pred_dicts
+        ]
+        
         batch['batch_box_preds_tea'] = teacher_batch['batch_box_preds'].detach()
         batch['batch_cls_preds_tea'] = teacher_batch['batch_cls_preds'].detach()
 

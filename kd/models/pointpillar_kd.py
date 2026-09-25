@@ -46,6 +46,14 @@ class PointPillarKD(PointPillar):
         finally:
             self.dataset.point_feature_encoder = student_encoder
 
+    def get_training_loss(self):
+        """Adds the label-KD bookkeeping to the logged quantities."""
+        loss, tb_dict, disp_dict = super().get_training_loss()
+        label_kd = getattr(self.dense_head, 'label_kd', None)
+        if label_kd is not None:
+            tb_dict.update(label_kd.last_stats)
+        return loss, tb_dict, disp_dict
+
     def forward(self, batch_dict):
         for cur_module in self.module_list:
             batch_dict = cur_module(batch_dict)

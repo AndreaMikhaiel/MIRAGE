@@ -10,6 +10,7 @@ from pcdet.config import cfg
 
 def process_kd_config():
     _validate()
+    _warn_on_architecture_mismatch()
 
     cfg.MODEL_TEACHER.IS_TEACHER = True
     cfg.MODEL.IS_TEACHER = False
@@ -17,8 +18,35 @@ def process_kd_config():
     if cfg.get('KD_LOSS', None) and cfg.KD_LOSS.get('ENABLED', False):
         cfg.MODEL.KD_LOSS = copy.deepcopy(cfg.KD_LOSS)
 
-    _warn_on_architecture_mismatch()
+    _wire_label_assign_kd()
     _report_per_branch_features()
+
+
+def _wire_label_assign_kd():
+    block = cfg.KD.get('LABEL_ASSIGN_KD', None)
+    if not (block and block.get('ENABLED', False)):
+        return
+ 
+    head = cfg.MODEL.get('DENSE_HEAD', None)
+    if head is None:
+        raise ValueError(
+            'KD.LABEL_ASSIGN_KD is enabled but MODEL has no DENSE_HEAD. '
+            'Label-assignment KD needs an anchor head to hook into.'
+        )
+ 
+    if head.NAME != 'AnchorHeadSingleKD':
+        raise ValueError(
+            f"KD.LABEL_ASSIGN_KD is enabled but MODEL.DENSE_HEAD.NAME is "
+            f"'{head.NAME}', which has no hook for it and would ignore the "
+            f"block entirely."
+        )
+ 
+    cfg.MODEL.DENSE_HEAD.LABEL_ASSIGN_KD = copy.deepcopy(block)
+ 
+    if not cfg.KD.get('TEACHER_BOXES', False):
+        cfg.KD.TEACHER_BOXES = True
+        print('[MIRAGE] KD.TEACHER_BOXES enabled: label-assignment KD needs '
+              "the teacher's decoded boxes.")
 
 
 def _validate():
@@ -95,4 +123,4 @@ def _warn_on_architecture_mismatch():
 
 def _strip(section):
     """Compares architecture only, ignoring the KD bookkeeping keys."""
-    return {k: v for k, v in section.items() if k not in ('IS_TEACHER', 'KD', 'KD_LOSS')}
+    return {k: v for k, v in section.items() if k not in ('IS_TEACHER', 'KD', 'KD_LOSS', 'LABEL_ASSIGN_KD')}

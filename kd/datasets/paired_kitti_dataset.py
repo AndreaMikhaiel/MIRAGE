@@ -5,6 +5,7 @@
 # No OpenPCDet source file is modified: KittiDataset is subclassed and only
 # the methods below are overridden.
 
+from contextlib import contextmanager
 from pathlib import Path
 import numpy as np
 
@@ -26,32 +27,21 @@ class PairedKittiDataset(KittiDataset):
     """
 
     @staticmethod
-    def _precheck_augmentor_config(dataset_cfg, training):
-        """
-        Rejects gt_sampling BEFORE the parent constructor runs.
-        """
-        if not training:
-            return
+    @contextmanager
+    def _stock_augmentor_suppressed(dataset_cfg):
         aug_cfg = dataset_cfg.get('DATA_AUGMENTOR', None)
         if aug_cfg is None:
+            yield
             return
  
-        disabled = aug_cfg.get('DISABLE_AUG_LIST', [])
-        names = [c.NAME for c in aug_cfg.AUG_CONFIG_LIST if c.NAME not in disabled]
- 
-        if 'gt_sampling' in names:
-            raise NotImplementedError(
-                "gt_sampling is not supported by PairedKittiDataset yet.\n"
-            )
+        saved = aug_cfg.AUG_CONFIG_LIST
+        aug_cfg.AUG_CONFIG_LIST = []
+        try:
+            yield
+        finally:
+            aug_cfg.AUG_CONFIG_LIST = saved
 
     def __init__(self, dataset_cfg, class_names, training=True, root_path=None, logger=None):
-        self._precheck_augmentor_config(dataset_cfg, training)
-
-        super().__init__(
-            dataset_cfg=dataset_cfg, class_names=class_names,
-            training=training, root_path=root_path, logger=logger
-        )
-
         tea_path = dataset_cfg.get('DATA_PATH_TEA', None)
         if tea_path is None:
             raise ValueError(
@@ -61,17 +51,24 @@ class PairedKittiDataset(KittiDataset):
         self.root_path_tea = Path(tea_path).resolve()
         if not self.root_path_tea.exists():
             raise FileNotFoundError(f"DATA_PATH_TEA does not exist: {self.root_path_tea}")
-
+ 
+        with self._stock_augmentor_suppressed(dataset_cfg):
+            super().__init__(
+                dataset_cfg=dataset_cfg, class_names=class_names,
+                training=training, root_path=root_path, logger=logger
+            )
+ 
         self._set_tea_split_path()
-
+ 
         density_cfg = dataset_cfg.get('DENSITY_MAP', None)
         self.density_map_enabled = bool(density_cfg and density_cfg.get('ENABLED', False))
-
+ 
         self._build_teacher_pipeline(dataset_cfg)
 
         if self.training and self.data_augmentor is not None:
             self.data_augmentor = PairedDataAugmentor(
                 root_path=self.root_path,
+                root_path_tea=self.root_path_tea,
                 augmentor_configs=dataset_cfg.DATA_AUGMENTOR,
                 class_names=class_names,
                 logger=logger,

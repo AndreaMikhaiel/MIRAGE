@@ -62,14 +62,10 @@ def _validate():
     if not cfg.get('MODEL', None):
         raise ValueError("no 'MODEL' block.")
 
-    mode = cfg.KD.get('TEACHER_MODE', 'eval')
-    if mode not in ('eval', 'train'):
-        raise ValueError(f"KD.TEACHER_MODE must be 'eval' or 'train', got '{mode}'")
-
-    if cfg.KD.get('TEACHER_BOXES', False) and mode != 'eval':
+    if cfg.KD.get('TEACHER_BOXES', False):
         raise ValueError(
             "KD.TEACHER_BOXES needs decoded boxes, which the anchor head only "
-            "produces outside training mode. Set KD.TEACHER_MODE: eval."
+            "produces outside training mode."
         )
 
     if not cfg.DATA_CONFIG.get('DATA_PATH_TEA', None):

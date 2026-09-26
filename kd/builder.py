@@ -20,20 +20,7 @@ def build_teacher_network(cfg, teacher_ckpt, dataset, dist=False, logger=None):
     for param in model.parameters():
         param.requires_grad_(False)
 
-    mode = cfg.KD.get('TEACHER_MODE', 'eval')
-    if mode == 'eval':
-        model.eval()
-    elif mode == 'train':
-        model.train()
-        if logger is not None:
-            logger.warning(
-                'TEACHER_MODE=train: BatchNorm running statistics will keep '
-                'updating. requires_grad=False does not freeze buffers, so the '
-                'teacher is not fully frozen.'
-            )
-    else:
-        raise ValueError(f"TEACHER_MODE must be 'eval' or 'train', got '{mode}'")
-
+    model.eval()
     model.is_teacher = True
     return model
 

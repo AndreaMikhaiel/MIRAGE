@@ -42,7 +42,6 @@ def harvest_teacher_outputs(teacher_model, teacher_batch, batch, kd_cfg):
                 batch[key + '_tea'] = ret[key].detach()
 
     if kd_cfg.get('TEACHER_BOXES', False):
-        # generate_predicted_boxes only runs under `not self.training`, so this needs TEACHER_MODE: eval.
         if 'batch_box_preds' not in teacher_batch:
             raise KeyError("TEACHER_BOXES is set but the teacher decoded no boxes. ")
         pred_dicts, _ = teacher_model.post_processing(teacher_batch)
@@ -64,6 +63,8 @@ def kd_forward(model, teacher_model, batch, optimizer, optim_cfg, kd_cfg,
     """
     optimizer.zero_grad()
     load_data_to_gpu(batch)
+
+    assert not teacher_model.training, 'the teacher must stay in eval mode'
 
     with torch.no_grad():
         teacher_batch = make_teacher_view(batch)

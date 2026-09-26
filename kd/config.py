@@ -6,10 +6,17 @@
 import copy
 
 from pcdet.config import cfg
+from pcdet.config import merge_new_config
 
 
 def process_kd_config():
     _validate()
+
+    overrides = cfg.get('MODEL_TEACHER', None)
+    teacher = copy.deepcopy(cfg.MODEL)
+    if overrides: merge_new_config(teacher, overrides)
+    cfg.MODEL_TEACHER = teacher
+
     _warn_on_architecture_mismatch()
 
     cfg.MODEL_TEACHER.IS_TEACHER = True
@@ -54,8 +61,6 @@ def _validate():
         raise ValueError("no 'KD' block in the config.")
     if not cfg.KD.get('ENABLED', False):
         raise ValueError("KD.ENABLED is not True; use the stock train.py for a baseline.")
-    if not cfg.get('MODEL_TEACHER', None):
-        raise ValueError("no 'MODEL_TEACHER' block: the teacher needs its own model config.")
     if not cfg.get('MODEL', None):
         raise ValueError("no 'MODEL' block.")
 

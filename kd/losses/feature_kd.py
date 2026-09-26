@@ -16,7 +16,6 @@ class FeatureKDHead(nn.Module):
     Config (cfg.MODEL.KD_LOSS, injected from cfg.KD_LOSS by process_kd_config):
 
         KD_LOSS:
-            ENABLED: True
             FEATURE_LOSS:
                 -   NAME:                     # label for the logs
                     FEATURE:                  # or spatial_features (PFE)

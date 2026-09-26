@@ -22,7 +22,7 @@ def process_kd_config():
     cfg.MODEL_TEACHER.IS_TEACHER = True
     cfg.MODEL.IS_TEACHER = False
 
-    if cfg.get('KD_LOSS', None) and cfg.KD_LOSS.get('ENABLED', False):
+    if cfg.get('KD_LOSS', None):
         cfg.MODEL.KD_LOSS = copy.deepcopy(cfg.KD_LOSS)
 
     _wire_label_assign_kd()
@@ -59,8 +59,6 @@ def _wire_label_assign_kd():
 def _validate():
     if not cfg.get('KD', None):
         raise ValueError("no 'KD' block in the config.")
-    if not cfg.KD.get('ENABLED', False):
-        raise ValueError("KD.ENABLED is not True; use the stock train.py for a baseline.")
     if not cfg.get('MODEL', None):
         raise ValueError("no 'MODEL' block.")
 

@@ -68,12 +68,6 @@ def parse_config():
     # ROOT_DIR points at the installed pcdet clone, so output/ would land there.
     cfg.ROOT_DIR = Path(__file__).resolve().parent.parent
 
-    if not (cfg.get('KD', None) and cfg.KD.get('ENABLED', False)):
-        raise ValueError(
-            "this entry point is for KD runs: set KD.ENABLED: True, or use "
-            "the stock train.py for a baseline."
-        )
-
     # after cfg_from_list, so a --set override on KD.* is propagated too
     process_kd_config()
 

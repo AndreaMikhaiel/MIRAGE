@@ -13,10 +13,10 @@ from .components import COMPARISONS, ERROR_FNS, REGION_SELECTORS, resample_map
 
 class FeatureKDHead(nn.Module):
     """
-    Config (cfg.MODEL.KD_LOSS, injected from cfg.KD_LOSS by process_kd_config):
+    Config (cfg.MODEL.KD, injected from cfg.KD by process_kd_config):
 
-        KD_LOSS:
-            FEATURE_LOSS:
+        KD:
+            FEATURE_KD:
                 -   NAME:                     # label for the logs
                     FEATURE:                  # or spatial_features (PFE)
                     REGION:                   # whole | gt
@@ -27,7 +27,7 @@ class FeatureKDHead(nn.Module):
                     MARGIN:                   # region gt only
                     DGCNN:                    # comparison dgcnn only, see dgcnn.py
 
-    FEATURE_LOSS is a list, so several taps can run at once (PFE and BFE
+    FEATURE_KD is a list, so several taps can run at once (PFE and BFE
     together). Each entry is one cell of the configuration space in the
     testing plan.
     """
@@ -38,8 +38,8 @@ class FeatureKDHead(nn.Module):
         self.point_cloud_range = dataset.point_cloud_range
         self.feature_channels = dict(feature_channels or {})
  
-        kd_loss_cfg = model_cfg.KD_LOSS
-        self.entries = list(kd_loss_cfg.get('FEATURE_LOSS', []) or [])
+        kd_cfg = model_cfg.KD
+        self.entries = list(kd_cfg.get('FEATURE_KD', []) or [])
         for entry in self.entries:
             self._validate(entry)
  
@@ -64,7 +64,7 @@ class FeatureKDHead(nn.Module):
     def _validate(entry):
         for key in ('FEATURE', 'REGION', 'WEIGHT', 'COMPARISON'):
             if key not in entry:
-                raise ValueError(f"FEATURE_LOSS entry is missing '{key}': {dict(entry)}")
+                raise ValueError(f"FEATURE_KD entry is missing '{key}': {dict(entry)}")
 
         checks = [
             ('REGION', entry.REGION, REGION_SELECTORS),
@@ -146,7 +146,7 @@ class FeatureKDHead(nn.Module):
                 return module
         raise ValueError(
             f"COMPARISON '{entry.COMPARISON}' carries parameters and is not among "
-            f"the configured FEATURE_LOSS entries, so there is no trained instance "
+            f"the configured FEATURE_KD entries, so there is no trained instance "
             f"to probe with."
         )
 
@@ -164,7 +164,7 @@ class FeatureKDHead(nn.Module):
         if count_stu is None or count_tea is None:
             raise KeyError(
                 f"WEIGHT '{mode}' needs the per-cell counts, which are absent. "
-                f"Set DATA_CONFIG.DENSITY_MAP.ENABLED: True."
+                f"Set DATA_CONFIG.DENSITY_MAP: True."
             )
 
         return density_weight(

@@ -35,7 +35,7 @@ class DGCNNComparison(nn.Module):
     Relational feature distillation loss based on DGCNN (EdgeConv).
     Matches neighbourhood relationships (spatial or feature k-NN) instead of isolated cells.
 
-    Config (under FEATURE_LOSS):
+    Config (under FEATURE_KD):
         COMPARISON: dgcnn
         ERROR: MSELoss
         DGCNN:

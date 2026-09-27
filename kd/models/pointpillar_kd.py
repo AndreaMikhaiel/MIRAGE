@@ -24,8 +24,8 @@ class PointPillarKD(PointPillar):
         super().__init__(model_cfg=model_cfg, num_class=num_class, dataset=dataset)
  
         self.kd_head = None
-        kd_loss_cfg = model_cfg.get('KD_LOSS', None)
-        if (not self.is_teacher) and kd_loss_cfg:
+        kd_cfg = model_cfg.get('KD', None)
+        if (not self.is_teacher) and kd_cfg:
             from kd.losses import FeatureKDHead
             self.kd_head = FeatureKDHead(model_cfg, dataset, self._feature_channels())
 

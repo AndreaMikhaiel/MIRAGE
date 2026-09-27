@@ -60,8 +60,7 @@ class PairedKittiDataset(KittiDataset):
  
         self._set_tea_split_path()
  
-        density_cfg = dataset_cfg.get('DENSITY_MAP', None)
-        self.density_map_enabled = bool(density_cfg and density_cfg.get('ENABLED', False))
+        self.density_map_enabled = dataset_cfg.get('DENSITY_MAP', False)
  
         self._build_teacher_pipeline(dataset_cfg)
 

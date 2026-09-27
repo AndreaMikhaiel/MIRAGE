@@ -12,49 +12,56 @@ from pcdet.config import merge_new_config
 def process_kd_config():
     _validate()
 
+    # Only post-processing features can be overridden
     overrides = cfg.get('MODEL_TEACHER', None)
     teacher = copy.deepcopy(cfg.MODEL)
-    if overrides: merge_new_config(teacher, overrides)
+    if overrides:
+        extra = set(overrides) - {'POST_PROCESSING'}
+        if extra: raise ValueError(f"MODEL_TEACHER may only override POST_PROCESSING, got {sorted(extra)}")
+        merge_new_config(teacher, overrides)
     cfg.MODEL_TEACHER = teacher
-
-    _warn_on_architecture_mismatch()
 
     cfg.MODEL_TEACHER.IS_TEACHER = True
     cfg.MODEL.IS_TEACHER = False
+    cfg.MODEL.KD = copy.deepcopy(cfg.KD)
 
-    if cfg.get('KD_LOSS', None):
-        cfg.MODEL.KD_LOSS = copy.deepcopy(cfg.KD_LOSS)
+    # Additional KD infos
+    feature_kd = cfg.KD.get('FEATURE_KD', None) or []
+    label_kd = cfg.KD.get('LABEL_KD', None)
+    cfg.KD.TEACHER_FEATURES = list(dict.fromkeys(e.FEATURE for e in feature_kd))
+    cfg.KD.TEACHER_BOXES = bool(label_kd)
+    if not cfg.KD.TEACHER_FEATURES and not cfg.KD.TEACHER_BOXES:
+        print('[MIRAGE] WARNING: KD has neither FEATURE_KD nor LABEL_KD; the teacher will run for nothing.')
+    density_map = False
+    for fkd in feature_kd:
+        if fkd.WEIGHT != 'uniform': density_map = True
+    cfg.DATA_CONFIG.DENSITY_MAP = density_map    
 
     _wire_label_assign_kd()
     _report_per_branch_features()
 
 
 def _wire_label_assign_kd():
-    block = cfg.KD.get('LABEL_ASSIGN_KD', None)
-    if not (block and block.get('ENABLED', False)):
+    block = cfg.KD.get('LABEL_KD', None)
+    if not block:
         return
  
     head = cfg.MODEL.get('DENSE_HEAD', None)
     if head is None:
         raise ValueError(
-            'KD.LABEL_ASSIGN_KD is enabled but MODEL has no DENSE_HEAD. '
+            'KD.LABEL_KD is enabled but MODEL has no DENSE_HEAD. '
             'Label-assignment KD needs an anchor head to hook into.'
         )
  
     if head.NAME != 'AnchorHeadSingleKD':
         raise ValueError(
-            f"KD.LABEL_ASSIGN_KD is enabled but MODEL.DENSE_HEAD.NAME is "
+            f"KD.LABEL_KD is enabled but MODEL.DENSE_HEAD.NAME is "
             f"'{head.NAME}', which has no hook for it and would ignore the "
             f"block entirely."
         )
  
-    cfg.MODEL.DENSE_HEAD.LABEL_ASSIGN_KD = copy.deepcopy(block)
+    cfg.MODEL.DENSE_HEAD.LABEL_KD = copy.deepcopy(block)
  
-    if not cfg.KD.get('TEACHER_BOXES', False):
-        cfg.KD.TEACHER_BOXES = True
-        print('[MIRAGE] KD.TEACHER_BOXES enabled: label-assignment KD needs '
-              "the teacher's decoded boxes.")
-
 
 def _validate():
     if not cfg.get('KD', None):
@@ -62,29 +69,18 @@ def _validate():
     if not cfg.get('MODEL', None):
         raise ValueError("no 'MODEL' block.")
 
-    if cfg.KD.get('TEACHER_BOXES', False):
-        raise ValueError(
-            "KD.TEACHER_BOXES needs decoded boxes, which the anchor head only "
-            "produces outside training mode."
-        )
-
+    if not cfg.DATA_CONFIG.get('POINT_FEATURE_ENCODING_TEA', None):
+        raise ValueError("DATA_CONFIG.POINT_FEATURE_ENCODING_TEA is missing.")
     if not cfg.DATA_CONFIG.get('DATA_PATH_TEA', None):
-        raise ValueError(
-            "DATA_CONFIG.DATA_PATH_TEA is missing: without it the teacher has "
-            "no dense cloud to read."
-        )
+        raise ValueError("DATA_CONFIG.DATA_PATH_TEA is missing.")
 
 def _report_per_branch_features():
     """
     Per-branch point features are legitimate but they make teacher and student
     differ in the VFE's first layer, so the difference is stated.
     """
-    tea = cfg.DATA_CONFIG.get('POINT_FEATURE_ENCODING_TEA', None)
-    if tea is None:
-        return
- 
     stu_feats = list(cfg.DATA_CONFIG.POINT_FEATURE_ENCODING.used_feature_list)
-    tea_feats = list(tea.used_feature_list)
+    tea_feats = list(cfg.DATA_CONFIG.POINT_FEATURE_ENCODING_TEA.used_feature_list)
     if stu_feats == tea_feats:
         return
  
@@ -97,29 +93,3 @@ def _report_per_branch_features():
         f"  teacher {tea_feats} -> vfe in {len(tea_feats) + extra}\n"
         f"  Only the VFE's first layer differs."
     )
-
-def _warn_on_architecture_mismatch():
-    """
-    MIRAGE assumes teacher and student share an architecture and differ only
-    in input density. 
-    """
-    stu, tea = cfg.MODEL, cfg.MODEL_TEACHER
-    problems = []
-
-    if stu.NAME != tea.NAME:
-        problems.append(f"NAME: student={stu.NAME}, teacher={tea.NAME}")
-
-    for section in ['VFE', 'MAP_TO_BEV', 'BACKBONE_2D', 'DENSE_HEAD']:
-        s, t = stu.get(section, None), tea.get(section, None)
-        if (s is None) != (t is None):
-            problems.append(f"{section} present on one side only")
-        elif s is not None and _strip(s) != _strip(t):
-            problems.append(f"{section} differs between student and teacher")
-
-    if problems:
-        raise ValueError("MODEL and MODEL_TEACHER describe different architectures.\n ")
-
-
-def _strip(section):
-    """Compares architecture only, ignoring the KD bookkeeping keys."""
-    return {k: v for k, v in section.items() if k not in ('IS_TEACHER', 'KD', 'KD_LOSS', 'LABEL_ASSIGN_KD')}

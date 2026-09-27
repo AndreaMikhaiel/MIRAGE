@@ -7,18 +7,17 @@
 import torch
 
 
-class LabelAssignKD(object):
+class LabelKD(object):
     """
-    Config (cfg.MODEL.DENSE_HEAD.LABEL_ASSIGN_KD, injected from
-    cfg.KD.LABEL_ASSIGN_KD by process_kd_config):
+    Config (cfg.MODEL.DENSE_HEAD.LABEL_KD, injected from
+    cfg.KD.LABEL_KD by process_kd_config):
 
-        LABEL_ASSIGN_KD:
-            ENABLED: True
-            SCORE_THRESH: [0.6]           # per class, or a single number
-            USE_GT: True                  # keep the real ground truth too
-            GT_FIRST: False               # order in the merged tensor
-            MAX_TEACHER_BOXES: 50         # cap per sample, highest score first
-            REMOVE_OVERLAP_WITH_GT: -1    # <=0 off; >0 = BEV IoU above which a teacher
+        LABEL_KD:
+            SCORE_THRESH:                 # per class, or a single number
+            USE_GT:                       # keep the real ground truth too
+            GT_FIRST:                     # order in the merged tensor
+            MAX_TEACHER_BOXES:            # cap per sample, highest score first
+            REMOVE_OVERLAP_WITH_GT:       # <=0 off; >0 = BEV IoU above which a teacher
                                           # box duplicating a real one is dropped
     """
 

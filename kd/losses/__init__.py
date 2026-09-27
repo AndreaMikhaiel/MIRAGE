@@ -4,10 +4,10 @@ from .components import (
 )
 from . import dgcnn as _dgcnn
 from .feature_kd import FeatureKDHead
-from .label_kd import LabelAssignKD
+from .label_kd import LabelKD
 
 __all__ = [
-    'FeatureKDHead', 'LabelAssignKD',
+    'FeatureKDHead', 'LabelKD',
     'COMPARISONS', 'ERROR_FNS', 'REGION_SELECTORS',
     'register_comparison', 'register_error', 'register_region',
 ]

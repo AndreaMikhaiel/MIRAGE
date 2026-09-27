@@ -6,7 +6,7 @@
 
 from pcdet.models.dense_heads.anchor_head_single import AnchorHeadSingle
 
-from kd.losses.label_kd import LabelAssignKD
+from kd.losses.label_kd import LabelKD
 
 
 class AnchorHeadSingleKD(AnchorHeadSingle):
@@ -25,9 +25,9 @@ class AnchorHeadSingleKD(AnchorHeadSingle):
         )
 
         self.label_kd = None
-        cfg = model_cfg.get('LABEL_ASSIGN_KD', None)
-        if cfg is not None and cfg.get('ENABLED', False):
-            self.label_kd = LabelAssignKD(cfg, num_class)
+        cfg = model_cfg.get('LABEL_KD', None)
+        if cfg:
+            self.label_kd = LabelKD(cfg, num_class)
 
     def forward(self, data_dict):
         if not (self.training and self.label_kd is not None):

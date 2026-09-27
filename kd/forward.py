@@ -35,12 +35,6 @@ def harvest_teacher_outputs(teacher_model, teacher_batch, batch, kd_cfg):
             )
         batch[name + '_tea'] = teacher_batch[name].detach()
 
-    if kd_cfg.get('TEACHER_LOGITS', False):
-        ret = teacher_model.dense_head.forward_ret_dict
-        for key in ['cls_preds', 'box_preds', 'dir_cls_preds']:
-            if key in ret:
-                batch[key + '_tea'] = ret[key].detach()
-
     if kd_cfg.get('TEACHER_BOXES', False):
         if 'batch_box_preds' not in teacher_batch:
             raise KeyError("TEACHER_BOXES is set but the teacher decoded no boxes. ")
@@ -49,9 +43,6 @@ def harvest_teacher_outputs(teacher_model, teacher_batch, batch, kd_cfg):
             {k: v.detach() for k, v in d.items() if torch.is_tensor(v)}
             for d in pred_dicts
         ]
-        
-        batch['batch_box_preds_tea'] = teacher_batch['batch_box_preds'].detach()
-        batch['batch_cls_preds_tea'] = teacher_batch['batch_cls_preds'].detach()
 
 
 def kd_forward(model, teacher_model, batch, optimizer, optim_cfg, kd_cfg,

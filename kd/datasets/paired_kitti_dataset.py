@@ -14,7 +14,6 @@ from pcdet.datasets.processor.data_processor import DataProcessor
 from pcdet.datasets.processor.point_feature_encoder import PointFeatureEncoder
 
 from .paired_augmentor import PairedDataAugmentor
-from .density import bev_point_count
 
 # Keys produced per branch that the teacher needs under its own names.
 TEACHER_KEYS = ['points', 'voxels', 'voxel_coords', 'voxel_num_points']
@@ -43,11 +42,6 @@ class PairedKittiDataset(KittiDataset):
 
     def __init__(self, dataset_cfg, class_names, training=True, root_path=None, logger=None):
         tea_path = dataset_cfg.get('DATA_PATH_TEA', None)
-        if tea_path is None:
-            raise ValueError(
-                "PairedKittiDataset requires DATA_PATH_TEA in DATA_CONFIG "
-                "(the root of the dense/teacher version)."
-            )
         self.root_path_tea = Path(tea_path).resolve()
         if not self.root_path_tea.exists():
             raise FileNotFoundError(f"DATA_PATH_TEA does not exist: {self.root_path_tea}")
@@ -58,9 +52,9 @@ class PairedKittiDataset(KittiDataset):
                 training=training, root_path=root_path, logger=logger
             )
  
-        self._set_tea_split_path()
- 
-        self.density_map_enabled = dataset_cfg.get('DENSITY_MAP', False)
+        self.root_split_path_tea = self.root_path_tea / (
+            'training' if self.split != 'test' else 'testing'
+        )
  
         self._build_teacher_pipeline(dataset_cfg)
 
@@ -75,28 +69,18 @@ class PairedKittiDataset(KittiDataset):
 
     def _build_teacher_pipeline(self, dataset_cfg):
         """
-        Optional per-branch point features.
         The teacher may need a different feature set from the student: with a
         densified cloud the synthetic points carry no real intensity, so a
         teacher trained on geometry alone (x, y, z) avoids learning from a
-        placeholder value, while the student still uses the real intensity it
-        has.
+        placeholder value, while the student still uses the real intensity it has.
         """
         tea_encoding = dataset_cfg.get('POINT_FEATURE_ENCODING_TEA', None)
- 
-        if tea_encoding is None:
-            self.point_feature_encoder_tea = self.point_feature_encoder
-            self.data_processor_tea = self.data_processor
-            self.num_point_features_tea = self.point_feature_encoder.num_point_features
-            return
  
         self.point_feature_encoder_tea = PointFeatureEncoder(
             tea_encoding, point_cloud_range=self.point_cloud_range
         )
         self.num_point_features_tea = self.point_feature_encoder_tea.num_point_features
  
-        # Same voxel configuration, different column count: the grid geometry
-        # is identical, so the two branches stay comparable cell for cell.
         self.data_processor_tea = DataProcessor(
             dataset_cfg.DATA_PROCESSOR, point_cloud_range=self.point_cloud_range,
             training=self.training, num_point_features=self.num_point_features_tea
@@ -115,16 +99,6 @@ class PairedKittiDataset(KittiDataset):
                 f'{self.num_point_features_tea} '
                 f'{list(self.point_feature_encoder_tea.used_feature_list)}'
             )
-
-
-    def _set_tea_split_path(self):
-        self.root_split_path_tea = self.root_path_tea / (
-            'training' if self.split != 'test' else 'testing'
-        )
-
-    def set_split(self, split):
-        super().set_split(split)
-        self._set_tea_split_path()
 
     def get_lidar_tea(self, idx):
         lidar_file = self.root_split_path_tea / 'velodyne' / ('%s.bin' % idx)
@@ -162,19 +136,7 @@ class PairedKittiDataset(KittiDataset):
             if key in tea_view:
                 data_dict[key + '_tea'] = tea_view[key]
 
-        if self.density_map_enabled:
-            self._add_density_maps(data_dict, tea_view)
-
         return data_dict
-
-    def _add_density_maps(self, data_dict, tea_view):
-        """Per-cell point counts for both branches, on the pillar-resolution BEV grid."""
-        data_dict['bev_count'] = bev_point_count(
-            data_dict['points'], self.point_cloud_range, self.voxel_size, self.grid_size
-        )
-        data_dict['bev_count_tea'] = bev_point_count(
-            tea_view['points'], self.point_cloud_range, self.voxel_size, self.grid_size
-        )
 
     def _load_teacher_points(self, data_dict):
         """Loads the dense cloud and applies the same FOV crop as the parent."""

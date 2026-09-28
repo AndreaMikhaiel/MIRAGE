@@ -7,9 +7,10 @@
 import torch
 import torch.nn as nn
 
-from kd.datasets.density import density_weight, WEIGHT_MODES
 from .components import COMPARISONS, ERROR_FNS, REGION_SELECTORS, resample_map
 
+WEIGHT_MODES = ('uniform', 'log', 'linear', 'bounded')
+PILLAR_FEATURES = ('spatial_features')
 
 class FeatureKDHead(nn.Module):
     """
@@ -52,6 +53,8 @@ class FeatureKDHead(nn.Module):
                     in_channels=self._in_channels(entry),
                     point_cloud_range=self.point_cloud_range,
                 )
+        self.grid_nx, self.grid_ny = int(dataset.grid_size[0]), int(dataset.grid_size[1])
+        self._counts = None
  
     def _in_channels(self, entry):
         """Channel count of the tensor this entry compares, or None if unknown."""
@@ -82,6 +85,7 @@ class FeatureKDHead(nn.Module):
             )
 
     def get_kd_loss(self, batch_dict, tb_dict, disp_dict):
+        self._counts = None
         total = None
  
         for index, entry in enumerate(self.entries):
@@ -113,8 +117,7 @@ class FeatureKDHead(nn.Module):
             )
         if feat_tea is None:
             raise KeyError(
-                f"the teacher's '{name}_tea' is missing. Add '{name}' to "
-                f"KD.TEACHER_FEATURES so kd_forward harvests it."
+                f"the teacher did not produce '{name}_tea'; check that the FEATURE name exists in the model"
             )
         if feat_stu.shape != feat_tea.shape:
             raise ValueError(
@@ -124,12 +127,13 @@ class FeatureKDHead(nn.Module):
             )
  
         shape = tuple(feat_stu.shape[-2:])
- 
-        region = REGION_SELECTORS[entry.REGION](
-            batch_dict, shape, entry, point_cloud_range=self.point_cloud_range
-        )
+        region = REGION_SELECTORS[entry.REGION](batch_dict, shape, entry, point_cloud_range=self.point_cloud_range)
         weight = self._density_weight(batch_dict, shape, entry.WEIGHT)
- 
+
+        if name in PILLAR_FEATURES:
+            count_stu, count_tea = self._get_counts(batch_dict)
+            weight = weight * ((count_stu > 0) & (count_tea > 0)).float()
+
         comparison = self.comparison_for(entry, index)
         return comparison(feat_stu, feat_tea, region * weight, batch_dict, entry)
 
@@ -150,25 +154,47 @@ class FeatureKDHead(nn.Module):
             f"to probe with."
         )
 
-    def _density_weight(self, batch_dict, shape, mode):
+    def _density_weight(self, batch_dict, shape, mode, eps=1.0):
         """
-        Per-cell weight from the two point counts, brought to the feature map's
-        resolution (The counts come from the raw clouds, not from voxel_num_points).
+          uniform  1 everywhere
+          log      log(r)             r = (tea + eps) / (stu + eps)
+          linear   r - 1
+          bounded  (r - 1) / (r + 1)  saturates at 1
         """
+        batch_size = batch_dict['batch_size']
+        device = batch_dict['voxel_num_points'].device
+
         if mode == 'uniform':
-            batch_size = batch_dict['gt_boxes'].shape[0]
-            return torch.ones(batch_size, *shape, device=batch_dict['gt_boxes'].device)
+            return torch.ones(batch_dict['batch_size'], *shape, device=batch_dict['voxel_num_points'].device)
 
-        count_stu = batch_dict.get('bev_count', None)
-        count_tea = batch_dict.get('bev_count_tea', None)
-        if count_stu is None or count_tea is None:
-            raise KeyError(
-                f"WEIGHT '{mode}' needs the per-cell counts, which are absent. "
-                f"Set DATA_CONFIG.DENSITY_MAP: True."
+        count_stu, count_tea = (resample_map(c, shape) for c in self._get_counts(batch_dict))
+        r = (count_tea + eps) / (count_stu + eps)
+
+        if mode == 'log':
+            w = torch.log(r)
+        elif mode == 'linear':
+            w = r - 1.0
+        elif mode == 'bounded':
+            w = (r - 1.0) / (r + 1.0)
+        else:
+            raise ValueError(f"unknown WEIGHT '{mode}', expected one of {WEIGHT_MODES}")
+
+        return w.clamp(min=0.0)
+
+    def _get_counts(self, batch_dict):
+        """Points per pillar of both branches, computed once per batch."""
+        if self._counts is None:
+            b = batch_dict['batch_size']
+            self._counts = (
+                self._pillar_counts(batch_dict['voxel_coords'], batch_dict['voxel_num_points'], b),
+                self._pillar_counts(batch_dict['voxel_coords_tea'], batch_dict['voxel_num_points_tea'], b),
             )
+        return self._counts
 
-        return density_weight(
-            resample_map(count_stu, shape),
-            resample_map(count_tea, shape),
-            mode=mode,
-        )
+    def _pillar_counts(self, coords, num_points, batch_size):
+        """(B, ny, nx) points per pillar; coords are [batch_idx, z, y, x]."""
+        ny, nx = self.grid_ny, self.grid_nx
+        flat = (coords[:, 0].long() * ny + coords[:, 2].long()) * nx + coords[:, 3].long()
+        out = torch.zeros(batch_size * ny * nx, device=num_points.device)
+        out.scatter_add_(0, flat, num_points.float())
+        return out.view(batch_size, ny, nx)

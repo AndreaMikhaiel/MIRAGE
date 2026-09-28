@@ -31,11 +31,7 @@ def process_kd_config():
     cfg.KD.TEACHER_FEATURES = list(dict.fromkeys(e.FEATURE for e in feature_kd))
     cfg.KD.TEACHER_BOXES = bool(label_kd)
     if not cfg.KD.TEACHER_FEATURES and not cfg.KD.TEACHER_BOXES:
-        print('[MIRAGE] WARNING: KD has neither FEATURE_KD nor LABEL_KD; the teacher will run for nothing.')
-    density_map = False
-    for fkd in feature_kd:
-        if fkd.WEIGHT != 'uniform': density_map = True
-    cfg.DATA_CONFIG.DENSITY_MAP = density_map    
+        print('[MIRAGE] WARNING: KD has neither FEATURE_KD nor LABEL_KD; the teacher will run for nothing.') 
 
     _wire_label_assign_kd()
     _report_per_branch_features()

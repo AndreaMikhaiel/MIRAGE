@@ -15,8 +15,8 @@ class PointPillarKD(PointPillar):
                   prediction, so the caller can read the intermediate tensors.
 
       kd_head     optional module computing the distillation loss, which is
-                  added to the detection loss. Absent until a loss is wired
-                  in, so this class alone reproduces the plain baseline.
+                  added to the detection loss. Built only when KD.FEATURE_KD has entries, 
+                  so this class alone reproduces the plain baseline.
     """
 
     def __init__(self, model_cfg, num_class, dataset):
@@ -25,7 +25,7 @@ class PointPillarKD(PointPillar):
  
         self.kd_head = None
         kd_cfg = model_cfg.get('KD', None)
-        if (not self.is_teacher) and kd_cfg:
+        if (not self.is_teacher) and kd_cfg and kd_cfg.get('FEATURE_KD', None):
             from kd.losses import FeatureKDHead
             self.kd_head = FeatureKDHead(model_cfg, dataset, self._feature_channels())
 

@@ -6,11 +6,13 @@
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from .components import COMPARISONS, ERROR_FNS, REGION_SELECTORS, resample_map
 
 WEIGHT_MODES = ('uniform', 'log', 'linear', 'bounded')
-PILLAR_FEATURES = ('spatial_features')
+PILLAR_FEATURES = ('spatial_features',)
+SUPPORT_KERNEL = 5
 
 class FeatureKDHead(nn.Module):
     """
@@ -125,14 +127,18 @@ class FeatureKDHead(nn.Module):
                 f"{tuple(feat_tea.shape)}. MIRAGE assumes identical "
                 f"architectures, so no alignment step exists."
             )
- 
+
         shape = tuple(feat_stu.shape[-2:])
         region = REGION_SELECTORS[entry.REGION](batch_dict, shape, entry, point_cloud_range=self.point_cloud_range)
         weight = self._density_weight(batch_dict, shape, entry.WEIGHT)
 
+        count_stu, count_tea = self._get_counts(batch_dict)
         if name in PILLAR_FEATURES:
-            count_stu, count_tea = self._get_counts(batch_dict)
             weight = weight * ((count_stu > 0) & (count_tea > 0)).float()
+        else:
+            occupied = ((count_stu + count_tea) > 0).float()[:, None]
+            near = F.max_pool2d(occupied, kernel_size=SUPPORT_KERNEL, stride=1, padding=SUPPORT_KERNEL // 2)[:, 0]
+            weight = weight * (resample_map(near, shape) > 0).float()
 
         comparison = self.comparison_for(entry, index)
         return comparison(feat_stu, feat_tea, region * weight, batch_dict, entry)
@@ -161,9 +167,6 @@ class FeatureKDHead(nn.Module):
           linear   r - 1
           bounded  (r - 1) / (r + 1)  saturates at 1
         """
-        batch_size = batch_dict['batch_size']
-        device = batch_dict['voxel_num_points'].device
-
         if mode == 'uniform':
             return torch.ones(batch_dict['batch_size'], *shape, device=batch_dict['voxel_num_points'].device)
 

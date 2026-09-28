@@ -21,7 +21,6 @@ def build_teacher_network(cfg, teacher_ckpt, dataset, dist=False, logger=None):
         param.requires_grad_(False)
 
     model.eval()
-    model.is_teacher = True
     return model
 
 
@@ -29,8 +28,7 @@ def _load_and_verify(model, ckpt_path, dist=False, logger=None):
     """
     load_params_from_file matches state_dict entries by exact key name and
     calls _load_state_dict(strict=False), so a key that does not line up is
-    skipped with a log line and no exception. Get the name scheme wrong and
-    training proceeds against a randomly initialised 'teacher'.
+    skipped with a log line and no exception.
     """
     loc = torch.device('cpu') if dist else None
     checkpoint = torch.load(ckpt_path, map_location=loc)

@@ -168,16 +168,12 @@ class PairedKittiDataset(KittiDataset):
         if not any(k in batch_list[0] for k in tea_keys):
             return ret
 
-        tea_list = []
-        for sample in batch_list:
-            tea = {k: v for k, v in sample.items() if not k.endswith('_tea')}
-            for key in TEACHER_KEYS:
-                if key + '_tea' in sample:
-                    tea[key] = sample[key + '_tea']
-            tea_list.append(tea)
-
+        tea_list = [
+            {key: sample[key + '_tea'] for key in TEACHER_KEYS if key + '_tea' in sample}
+            for sample in batch_list
+        ]
         tea_ret = KittiDataset.collate_batch(tea_list, _unused)
-        for key in TEACHER_KEYS:
+        for key in tea_ret:
             if key in tea_ret:
                 ret[key + '_tea'] = tea_ret[key]
 

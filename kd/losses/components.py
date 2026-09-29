@@ -143,7 +143,7 @@ def region_gt(batch_dict, shape, cfg, point_cloud_range=None, **kwargs):
     """Cells whose centre falls inside a ground-truth footprint."""
     return boxes_to_bev_mask(
         batch_dict['gt_boxes'], shape, point_cloud_range,
-        margin=cfg.get('MARGIN', 0.2)
+        margin=cfg.get('MARGIN', 0.1)
     )
 
 
@@ -182,7 +182,7 @@ def error_cosine(feat_stu, feat_tea):
 # ---------------------------------------------------------------------------
 
 @register_comparison('direct')
-def compare_direct(feat_stu, feat_tea, weight, batch_dict, cfg):
+def compare_direct(feat_stu, feat_tea, weight, cfg):
     """Cell-for-cell comparison, weighted and normalised."""
     error_fn = ERROR_FNS[cfg.get('ERROR', 'MSELoss')]
     error = error_fn(feat_stu.float(), feat_tea.float())     # [B, H, W]

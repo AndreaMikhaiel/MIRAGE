@@ -141,24 +141,13 @@ class FeatureKDHead(nn.Module):
             weight = weight * (resample_map(near, shape) > 0).float()
 
         comparison = self.comparison_for(entry, index)
-        return comparison(feat_stu, feat_tea, region * weight, batch_dict, entry)
+        return comparison(feat_stu, feat_tea, region * weight, entry)
 
     def comparison_for(self, entry, index=None):
-        if index is not None and str(index) in self.comparisons:
-            return self.comparisons[str(index)]
- 
-        factory = COMPARISONS[entry.COMPARISON]
-        if not (isinstance(factory, type) and issubclass(factory, nn.Module)):
-            return factory
- 
-        for module in self.comparisons.values():
-            if type(module) is factory:
-                return module
-        raise ValueError(
-            f"COMPARISON '{entry.COMPARISON}' carries parameters and is not among "
-            f"the configured FEATURE_KD entries, so there is no trained instance "
-            f"to probe with."
-        )
+        key = str(index)
+        if key in self.comparisons:
+            return self.comparisons[key]
+        return COMPARISONS[entry.COMPARISON]
 
     def _density_weight(self, batch_dict, shape, mode, eps=1.0):
         """

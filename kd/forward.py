@@ -44,6 +44,16 @@ def harvest_teacher_outputs(teacher_model, teacher_batch, batch, kd_cfg):
             for d in pred_dicts
         ]
 
+def run_teacher(teacher_model, teacher_batch, kd_cfg):
+    if kd_cfg.get('TEACHER_BOXES', False):
+        return teacher_model(teacher_batch)
+
+    needed = kd_cfg.get('TEACHER_FEATURES', []) or []
+    for cur_module in teacher_model.module_list:
+        teacher_batch = cur_module(teacher_batch)
+        if all(name in teacher_batch for name in needed):
+            break
+    return teacher_batch
 
 def kd_forward(model, teacher_model, batch, optimizer, optim_cfg, kd_cfg,
                scaler=None, use_amp=False):
@@ -59,7 +69,7 @@ def kd_forward(model, teacher_model, batch, optimizer, optim_cfg, kd_cfg,
 
     with torch.no_grad():
         teacher_batch = make_teacher_view(batch)
-        teacher_batch = teacher_model(teacher_batch)
+        teacher_batch = run_teacher(teacher_model, teacher_batch, kd_cfg)
 
         if not isinstance(teacher_batch, dict):
             raise TypeError(f"the teacher returned {type(teacher_batch).__name__}, not the batch_dict.")

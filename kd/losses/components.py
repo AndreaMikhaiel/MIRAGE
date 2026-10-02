@@ -183,13 +183,14 @@ def error_cosine(feat_stu, feat_tea):
 
 @register_comparison('direct')
 def compare_direct(feat_stu, feat_tea, weight, cfg):
-    """Cell-for-cell comparison, weighted and normalised."""
+    """Cell-for-cell comparison on the weighted cells, normalised by the total weight."""
     error_fn = ERROR_FNS[cfg.get('ERROR', 'MSELoss')]
-    error = error_fn(feat_stu.float(), feat_tea.float())     # [B, H, W]
-
     weight = weight.float()
     total = weight.sum()
     if total <= 0:
-        return error.sum() * 0.0          # keeps the graph, contributes nothing
+        return feat_stu.sum() * 0.0
 
-    return (error * weight).sum() / total
+    b, y, x = torch.nonzero(weight > 0, as_tuple=True)
+    stu = feat_stu.permute(0, 2, 3, 1)[b, y, x].float()
+    tea = feat_tea.permute(0, 2, 3, 1)[b, y, x].float()
+    return (error_fn(stu, tea) * weight[b, y, x]).sum() / total

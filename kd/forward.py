@@ -74,7 +74,13 @@ def kd_forward(model, teacher_model, batch, optimizer, optim_cfg, kd_cfg,
         if not isinstance(teacher_batch, dict):
             raise TypeError(f"the teacher returned {type(teacher_batch).__name__}, not the batch_dict.")
 
-        harvest_teacher_outputs(teacher_model, teacher_batch, batch, kd_cfg)
+        # A detector whose KD needs computed teacher outputs 
+        # provides its own harvest, e.g. PointRCNNKD.
+        harvest = getattr(teacher_model, 'kd_harvest', None)
+        if harvest is not None:
+            harvest(teacher_batch, batch, kd_cfg)
+        else:
+            harvest_teacher_outputs(teacher_model, teacher_batch, batch, kd_cfg)
         del teacher_batch
 
     with torch.cuda.amp.autocast(enabled=use_amp):

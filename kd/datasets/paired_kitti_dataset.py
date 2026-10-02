@@ -82,11 +82,8 @@ class PairedKittiDataset(KittiDataset):
         )
         self.num_point_features_tea = self.point_feature_encoder_tea.num_point_features
  
-        # DATA_PROCESSOR_TEA (optional) lets the teacher branch differ, e.g. a
-        # larger NUM_POINTS in sample_points for a point-based detector.
         self.data_processor_tea = DataProcessor(
-            dataset_cfg.get('DATA_PROCESSOR_TEA', None) or dataset_cfg.DATA_PROCESSOR,
-            point_cloud_range=self.point_cloud_range,
+            dataset_cfg.DATA_PROCESSOR, point_cloud_range=self.point_cloud_range,
             training=self.training, num_point_features=self.num_point_features_tea
         )
 

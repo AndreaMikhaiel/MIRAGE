@@ -9,12 +9,20 @@ from functools import partial
 from pcdet.models.detectors.point_rcnn import PointRCNN
 from pcdet.ops.pointnet2.pointnet2_batch import pointnet2_utils
 
-from .kd_detector import KDDetectorMixin
 from .pointrcnn_head_kd import PointRCNNHeadKD
 
 
-class PointRCNNKD(KDDetectorMixin, PointRCNN):
+class PointRCNNKD(PointRCNN):
     """
+    Same two hooks as PointPillarKD:
+
+      is_teacher  the forward returns the batch_dict instead of a loss or a
+                  prediction; the network is built against the teacher's own
+                  point-feature count.
+
+      kd_head     PointRCNNKDHead, built only when KD.POINT_KD or KD.ROI_KD has
+                  entries, so this class alone reproduces the plain baseline.
+
     No grid is shared between the two clouds, so the correspondence is built:
 
       stage 1 (KD.POINT_KD)  the teacher is queried at the student's points:
@@ -26,14 +34,18 @@ class PointRCNNKD(KDDetectorMixin, PointRCNN):
           student sampled, pooling the teacher's own points and features.
 
     Teacher side: kd_harvest(), called by kd_forward after the teacher ran.
-    Student side: collect_kd_inputs() + PointRCNNKDHead.
+    Student side: _student_kd_inputs() + PointRCNNKDHead, in forward().
     """
 
     def __init__(self, model_cfg, num_class, dataset):
+        self.is_teacher = bool(model_cfg.get('IS_TEACHER', False))
         super().__init__(model_cfg=model_cfg, num_class=num_class, dataset=dataset)
 
+        self.kd_head = None
         self._fp0_inputs = None
-        if self.is_teacher:
+        if not self.is_teacher:
+            self.kd_head = self._build_kd_head(model_cfg.get('KD', None))
+        else:
             fp_modules = getattr(self.backbone_3d, 'FP_modules', None)
             if not fp_modules:
                 raise ValueError(
@@ -44,7 +56,7 @@ class PointRCNNKD(KDDetectorMixin, PointRCNN):
             # Its inputs are what the point query needs.
             fp_modules[0].register_forward_pre_hook(self._stash_fp0_inputs)
 
-    def build_kd_head(self, kd_cfg, dataset):
+    def _build_kd_head(self, kd_cfg):
         if not kd_cfg or not (kd_cfg.get('POINT_KD', None) or kd_cfg.get('ROI_KD', None)):
             return None
         if kd_cfg.get('ROI_KD', None) and not isinstance(self.roi_head, PointRCNNHeadKD):
@@ -54,6 +66,42 @@ class PointRCNNKD(KDDetectorMixin, PointRCNN):
             )
         from kd.losses.point_kd import PointRCNNKDHead
         return PointRCNNKDHead(kd_cfg)
+
+    def build_networks(self):
+        """Builds the teacher against ITS OWN point-feature count (as PointPillarKD)."""
+        tea_encoder = getattr(self.dataset, 'point_feature_encoder_tea', None)
+        student_encoder = self.dataset.point_feature_encoder
+
+        if not self.is_teacher or tea_encoder is None or tea_encoder is student_encoder:
+            return super().build_networks()
+
+        self.dataset.point_feature_encoder = tea_encoder
+        try:
+            return super().build_networks()
+        finally:
+            self.dataset.point_feature_encoder = student_encoder
+
+    def forward(self, batch_dict):
+        for cur_module in self.module_list:
+            batch_dict = cur_module(batch_dict)
+
+        # Checked before the training/eval split, so it holds in both modes.
+        if self.is_teacher:
+            return batch_dict
+
+        if self.training:
+            loss, tb_dict, disp_dict = self.get_training_loss()
+
+            if self.kd_head is not None:
+                batch_dict['kd_student'] = self._student_kd_inputs()
+                kd_loss, tb_dict, disp_dict = self.kd_head.get_kd_loss(
+                    batch_dict, tb_dict, disp_dict
+                )
+                loss = loss + kd_loss
+
+            return {'loss': loss}, tb_dict, disp_dict
+
+        return self.post_processing(batch_dict)
 
     # ------------------------------------------------------------------ teacher
 
@@ -123,10 +171,11 @@ class PointRCNNKD(KDDetectorMixin, PointRCNN):
 
     # ------------------------------------------------------------------ student
 
-    def collect_kd_inputs(self, batch_dict):
+    def _student_kd_inputs(self):
+        """What the KD head needs from the heads' forward_ret_dict."""
         point_ret = self.point_head.forward_ret_dict
         roi_ret = self.roi_head.forward_ret_dict
-        batch_dict['kd_student'] = {
+        return {
             'point_cls_preds': point_ret['point_cls_preds'],
             'point_box_preds': point_ret['point_box_preds'],
             'point_cls_labels': point_ret['point_cls_labels'],

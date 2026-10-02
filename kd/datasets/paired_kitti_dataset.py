@@ -66,6 +66,7 @@ class PairedKittiDataset(KittiDataset):
                 class_names=class_names,
                 logger=logger,
             )
+            self.data_augmentor.pillar_grid = (self.point_cloud_range, self.voxel_size)
 
     def _build_teacher_pipeline(self, dataset_cfg):
         """

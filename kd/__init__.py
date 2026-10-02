@@ -7,13 +7,16 @@
 
 from pcdet.datasets import __all__ as dataset_registry
 from pcdet.models import dense_heads, detectors
+from pcdet.datasets.augmentor.data_augmentor import DataAugmentor
  
 from .datasets.paired_kitti_dataset import PairedKittiDataset
 from .models.anchor_head_kd import AnchorHeadSingleKD
 from .models.pointpillar_kd import PointPillarKD
- 
+from .datasets.box_subsample import random_box_subsample
+
 dataset_registry['PairedKittiDataset'] = PairedKittiDataset
 detectors.__all__['PointPillarKD'] = PointPillarKD
 dense_heads.__all__['AnchorHeadSingleKD'] = AnchorHeadSingleKD
+DataAugmentor.random_box_subsample = random_box_subsample
  
 __all__ = ['PairedKittiDataset', 'PointPillarKD', 'AnchorHeadSingleKD']

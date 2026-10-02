@@ -21,6 +21,7 @@ POINTWISE_AUGMENTATIONS = {
     'random_world_scaling',
     'random_world_translation',
 }
+TEACHER_ONLY_AUGMENTATIONS = {'random_box_subsample'}
 
 
 def _augmentor_name(aug):
@@ -54,7 +55,7 @@ class PairedDataAugmentor(DataAugmentor):
         self._split_queue()
  
     def _split_queue(self):
-        self._sampler_queue, self._pointwise_queue = [], []
+        self._sampler_queue, self._pointwise_queue, self._teacher_queue = [], [], []
         for aug in self.data_augmentor_queue:
             if isinstance(aug, PairedDataBaseSampler):
                 self._sampler_queue.append(aug)
@@ -66,6 +67,9 @@ class PairedDataAugmentor(DataAugmentor):
                 )
  
             name = _augmentor_name(aug)
+            if name in TEACHER_ONLY_AUGMENTATIONS:
+                self._teacher_queue.append(aug)
+                continue
             if name not in POINTWISE_AUGMENTATIONS:
                 raise NotImplementedError(
                     f"'{name}' is not a per-point transform, so stacking the two "
@@ -95,7 +99,7 @@ class PairedDataAugmentor(DataAugmentor):
                     'the paired augmentor was handed a single cloud while gt_sampling '
                     'is active; the sampler needs both branches.'
                 )
-            return super().forward(data_dict)
+            return self._run(self._pointwise_queue, data_dict)
 
         if self._sampler_queue:
             data_dict = self._run(self._sampler_queue, data_dict)
@@ -121,5 +125,8 @@ class PairedDataAugmentor(DataAugmentor):
 
         data_dict['points'] = stacked[:n_student]
         data_dict['points_tea'] = stacked[n_student:]
+
+        for aug in self._teacher_queue:
+            data_dict = aug(data_dict=data_dict)
 
         return data_dict

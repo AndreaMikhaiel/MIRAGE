@@ -19,6 +19,15 @@ def error_soft_bce(logit_stu, logit_tea):
     ).mean(dim=1)
 
 
+@register_error('QualityFocalLoss')
+def error_qfl(logit_stu, logit_tea, beta=2.0):
+    """Quality focal loss (Li et al., 2020): BCE against the teacher's
+    probabilities scaled by |p_tea - p_stu|^beta; zero at a perfect match."""
+    p_tea = torch.sigmoid(logit_tea)
+    bce = F.binary_cross_entropy_with_logits(logit_stu, p_tea, reduction='none')
+    return ((p_tea - torch.sigmoid(logit_stu)).abs().pow(beta) * bce).sum(dim=1)
+
+
 # target -> (allowed regions, default region, default error)
 POINT_TARGETS = {
     'feature': (('gt', 'fg', 'whole'), 'gt', 'MSELoss'),
@@ -56,6 +65,8 @@ class PointRCNNKDHead(nn.Module):
 
     Regions on points come from the student's own point-head targets:
     fg = inside a GT box, gt = fg plus the GT_EXTRA_WIDTH band, whole = all.
+    Errors are averaged over the region, except QualityFocalLoss (POINT_KD only),
+    which is summed and divided by the student's fg points, as point_loss_cls.
     RoIs empty for either branch are always excluded.
     """
 
@@ -81,6 +92,8 @@ class PointRCNNKDHead(nn.Module):
         entry.setdefault('TEMPERATURE', 1.0)
         if block == 'POINT_KD':
             entry.setdefault('MAX_DIST', 0.5)
+        if entry['ERROR'] == 'QualityFocalLoss' and (block != 'POINT_KD' or float(entry['TEMPERATURE']) != 1.0):
+            raise ValueError(f"{block} '{entry['NAME']}': QualityFocalLoss needs POINT_KD and TEMPERATURE 1")
 
         if entry['REGION'] not in regions:
             raise ValueError(
@@ -97,10 +110,12 @@ class PointRCNNKDHead(nn.Module):
         stu = batch_dict['kd_student']
         total = None
 
+        if self.point_entries:
+            num_fg = (stu['point_cls_labels'].view(-1) > 0).sum().clamp(min=1).float()
         for entry in self.point_entries:
             stu_t, tea_t = self._point_tensors(batch_dict, stu, entry['TARGET'])
             mask = self._point_mask(batch_dict, stu, entry)
-            total = self._add(total, entry, stu_t, tea_t, mask, tb_dict)
+            total = self._add(total, entry, stu_t, tea_t, mask, tb_dict, num_fg)
 
         if self.roi_entries:
             tea_roi = self._teacher_rois(batch_dict, stu)
@@ -118,16 +133,16 @@ class PointRCNNKDHead(nn.Module):
         disp_dict['kd'] = '{:.3f}'.format(float(total.detach()))
         return total, tb_dict, disp_dict
 
-    def _add(self, total, entry, stu_t, tea_t, mask, tb_dict):
-        loss = self.masked_error(stu_t, tea_t, mask, entry)
+    def _add(self, total, entry, stu_t, tea_t, mask, tb_dict, num_fg=None):
+        loss = self.masked_error(stu_t, tea_t, mask, entry, num_fg)
         tb_dict[f"kd_{entry['NAME']}"] = float(loss.detach())
         tb_dict[f"kd_{entry['NAME']}_n"] = int(mask.sum())
         contribution = float(entry['COEF']) * loss
         return contribution if total is None else total + contribution
 
     @staticmethod
-    def masked_error(stu_t, tea_t, mask, entry):
-        """Mean error over the selected rows; zero (graph kept) when none is."""
+    def masked_error(stu_t, tea_t, mask, entry, num_fg=None):
+        """Mean error over the selected rows (QFL: sum / num_fg); zero (graph kept) when none is."""
         if stu_t.shape != tea_t.shape:
             raise ValueError(f"'{entry['NAME']}': student {tuple(stu_t.shape)} vs teacher {tuple(tea_t.shape)}")
         if not bool(mask.any()):
@@ -138,7 +153,10 @@ class PointRCNNKDHead(nn.Module):
         if entry['TARGET'] == 'cls' and float(entry['TEMPERATURE']) != 1.0:
             temp = float(entry['TEMPERATURE'])
             s, t, scale = s / temp, t / temp, temp ** 2
-        return ERROR_FNS[entry['ERROR']](s, t).mean() * scale
+        err = ERROR_FNS[entry['ERROR']](s, t)
+        if entry['ERROR'] == 'QualityFocalLoss':
+            return err.sum() / num_fg * scale
+        return err.mean() * scale
 
     # ------------------------------------------------------------------ stage 1
 

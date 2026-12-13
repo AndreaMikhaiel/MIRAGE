@@ -160,6 +160,11 @@ def region_roi(batch_dict, shape, cfg, point_cloud_range=None, **kwargs):
 def error_mse(feat_stu, feat_tea):
     return ((feat_stu - feat_tea) ** 2).mean(dim=1)
 
+@register_error('NormMSELoss')
+def error_norm_mse(feat_stu, feat_tea, eps=1e-6):
+    num = ((feat_stu - feat_tea) ** 2).sum(dim=1)
+    den = feat_stu.pow(2).sum(dim=1) + feat_tea.pow(2).sum(dim=1)
+    return num / (den + eps)
 
 @register_error('SmoothL1Loss')
 def error_smooth_l1(feat_stu, feat_tea):

@@ -81,9 +81,10 @@ class PairedKittiDataset(KittiDataset):
             tea_encoding, point_cloud_range=self.point_cloud_range
         )
         self.num_point_features_tea = self.point_feature_encoder_tea.num_point_features
- 
+
+        data_processor_tea = dataset_cfg.get('DATA_PROCESSOR_TEA', dataset_cfg.DATA_PROCESSOR)
         self.data_processor_tea = DataProcessor(
-            dataset_cfg.DATA_PROCESSOR, point_cloud_range=self.point_cloud_range,
+            data_processor_tea, point_cloud_range=self.point_cloud_range,
             training=self.training, num_point_features=self.num_point_features_tea
         )
 

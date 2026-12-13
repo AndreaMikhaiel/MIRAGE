@@ -24,11 +24,10 @@ class FeatureKDHead(nn.Module):
                     FEATURE:                  # or spatial_features (PFE)
                     REGION:                   # whole | gt
                     WEIGHT:                   # uniform | log | linear | bounded
-                    COMPARISON:               # direct | (dgcnn)
+                    COMPARISON:               # direct
                     ERROR:                    # MSELoss | SmoothL1Loss | L1Loss | CosineLoss
                     COEF:                     # hyperparameter - kd loss weight
                     MARGIN:                   # region gt only
-                    DGCNN:                    # comparison dgcnn only, see dgcnn.py
 
     FEATURE_KD is a list, so several taps can run at once (PFE and BFE
     together). Each entry is one cell of the configuration space in the
@@ -60,9 +59,6 @@ class FeatureKDHead(nn.Module):
  
     def _in_channels(self, entry):
         """Channel count of the tensor this entry compares, or None if unknown."""
-        explicit = (entry.get('DGCNN', None) or {}).get('IN_CHANNELS', None)
-        if explicit is not None:
-            return int(explicit)
         return self.feature_channels.get(entry.FEATURE, None)
 
     @staticmethod

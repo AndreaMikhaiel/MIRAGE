@@ -147,11 +147,6 @@ def region_gt(batch_dict, shape, cfg, point_cloud_range=None, **kwargs):
     )
 
 
-@register_region('roi')
-def region_roi(batch_dict, shape, cfg, point_cloud_range=None, **kwargs):
-    raise NotImplementedError("region 'roi' is not implemented yet.")
-
-
 # ---------------------------------------------------------------------------
 # pointwise error
 # ---------------------------------------------------------------------------
